@@ -81,6 +81,12 @@ public class InvestmentApplication {
         return application;
     }
 
+    public void finalizeStatus(ApplicationStatus finalStatus) {
+        this.status = finalStatus;
+        this.finalizedAt = Instant.now();
+        this.updatedAt = Instant.now();
+    }
+
     public Long getId() {
         return id;
     }

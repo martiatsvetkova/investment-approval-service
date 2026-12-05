@@ -45,6 +45,14 @@ public class ApprovalDecision {
     protected ApprovalDecision() {
     }
 
+    public ApprovalDecision(InvestmentApplication application, User approver, Decision decision, String comment) {
+        this.application = application;
+        this.approver = approver;
+        this.decision = decision;
+        this.comment = comment;
+        this.createdAt = Instant.now();
+    }
+
     public Long getId() {
         return id;
     }

@@ -1,7 +1,16 @@
 package com.investment.approval.application;
 
+import com.investment.approval.approval.ApprovalDecision;
+import com.investment.approval.approval.ApprovalDecisionRepository;
+import com.investment.approval.approval.Decision;
 import com.investment.approval.catalog.CostCenter;
+import com.investment.approval.catalog.CostCenterRepository;
+import com.investment.approval.common.InvalidRequestException;
+import com.investment.approval.common.NotFoundException;
+import com.investment.approval.common.PageResponse;
+import com.investment.approval.security.Role;
 import com.investment.approval.security.User;
+import com.investment.approval.security.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -10,14 +19,9 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.investment.approval.common.InvalidRequestException;
-import com.investment.approval.common.NotFoundException;
-import com.investment.approval.common.PageResponse;
-import com.investment.approval.catalog.CostCenterRepository;
-import com.investment.approval.security.Role;
-import com.investment.approval.security.UserRepository;
-
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ApplicationService {
@@ -25,13 +29,16 @@ public class ApplicationService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final InvestmentApplicationRepository applications;
+    private final ApprovalDecisionRepository decisions;
     private final CostCenterRepository costCenters;
     private final UserRepository users;
 
     public ApplicationService(InvestmentApplicationRepository applications,
+                              ApprovalDecisionRepository decisions,
                               CostCenterRepository costCenters,
                               UserRepository users) {
         this.applications = applications;
+        this.decisions = decisions;
         this.costCenters = costCenters;
         this.users = users;
     }
@@ -76,8 +83,12 @@ public class ApplicationService {
         }
 
         Page<InvestmentApplication> result = applications.findAll(spec, pageable);
+        Map<Long, Integer> approvalCounts = approvalCounts(
+                result.getContent().stream().map(InvestmentApplication::getId).toList());
+
         List<InvestmentApplicationResponse> items = result.getContent().stream()
-                .map(InvestmentApplicationResponse::from)
+                .map(ia -> InvestmentApplicationResponse.from(
+                        ia, approvalCounts.getOrDefault(ia.getId(), 0), List.of()))
                 .toList();
 
         return new PageResponse<>(items, result.getNumber(), result.getSize(),
@@ -96,7 +107,29 @@ public class ApplicationService {
             throw new NotFoundException("Investment application not found");
         }
 
-        return InvestmentApplicationResponse.from(application);
+        return toResponse(application);
+    }
+
+    private InvestmentApplicationResponse toResponse(InvestmentApplication application) {
+        List<ApprovalDecision> decisionEntities = decisions.findByApplicationIdOrdered(application.getId());
+        List<InvestmentApplicationResponse.DecisionResponse> decisionResponses = decisionEntities.stream()
+                .map(InvestmentApplicationResponse.DecisionResponse::from)
+                .toList();
+        int receivedApprovals = (int) decisionEntities.stream()
+                .filter(d -> d.getDecision() == Decision.APPROVE)
+                .count();
+        return InvestmentApplicationResponse.from(application, receivedApprovals, decisionResponses);
+    }
+
+    private Map<Long, Integer> approvalCounts(List<Long> applicationIds) {
+        if (applicationIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Integer> counts = new HashMap<>();
+        for (Object[] row : decisions.countByApplicationIdInAndDecision(applicationIds, Decision.APPROVE)) {
+            counts.put((Long) row[0], ((Number) row[1]).intValue());
+        }
+        return counts;
     }
 
     private User currentUser(String username) {

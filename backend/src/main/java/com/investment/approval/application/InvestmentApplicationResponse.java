@@ -1,5 +1,6 @@
 package com.investment.approval.application;
 
+import com.investment.approval.approval.ApprovalDecision;
 import com.investment.approval.approval.Decision;
 import com.investment.approval.catalog.Category;
 import com.investment.approval.catalog.CostCenter;
@@ -29,29 +30,34 @@ public record InvestmentApplicationResponse(
         Instant finalizedAt,
         List<DecisionResponse> decisions) {
 
-    public static InvestmentApplicationResponse from(InvestmentApplication application) {
-        CostCenter costCenter = application.getCostCenter();
+    public static InvestmentApplicationResponse from(InvestmentApplication ia) {
+        return from(ia, 0, List.of());
+    }
+
+    public static InvestmentApplicationResponse from(InvestmentApplication ia, int receivedApprovals,
+                                                     List<DecisionResponse> decisions) {
+        CostCenter costCenter = ia.getCostCenter();
         Category category = costCenter.getCategory();
-        User requester = application.getRequester();
+        User requester = ia.getRequester();
         return new InvestmentApplicationResponse(
-                application.getId(),
-                application.getTitle(),
-                application.getDescription(),
-                application.getAmount(),
-                application.getCurrency(),
+                ia.getId(),
+                ia.getTitle(),
+                ia.getDescription(),
+                ia.getAmount(),
+                ia.getCurrency(),
                 category.getId(),
                 category.getName(),
                 costCenter.getId(),
                 costCenter.getName(),
                 requester.getId(),
                 requester.getUsername(),
-                application.getStatus(),
-                application.getRequiredApprovals(),
-                0, // decisions are introduced in a later stage
-                application.getCreatedAt(),
-                application.getUpdatedAt(),
-                application.getFinalizedAt(),
-                List.of());
+                ia.getStatus(),
+                ia.getRequiredApprovals(),
+                receivedApprovals,
+                ia.getCreatedAt(),
+                ia.getUpdatedAt(),
+                ia.getFinalizedAt(),
+                decisions);
     }
 
     public record DecisionResponse(
@@ -61,5 +67,16 @@ public record InvestmentApplicationResponse(
             Decision decision,
             String comment,
             Instant createdAt) {
+
+        public static DecisionResponse from(ApprovalDecision decision) {
+            User approver = decision.getApprover();
+            return new DecisionResponse(
+                    decision.getId(),
+                    approver.getId(),
+                    approver.getUsername(),
+                    decision.getDecision(),
+                    decision.getComment(),
+                    decision.getCreatedAt());
+        }
     }
 }
