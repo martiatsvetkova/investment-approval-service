@@ -11,6 +11,8 @@ import com.investment.approval.common.PageResponse;
 import com.investment.approval.security.Role;
 import com.investment.approval.security.User;
 import com.investment.approval.security.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +27,8 @@ import java.util.Map;
 
 @Service
 public class ApplicationService {
+
+    private static final Logger log = LoggerFactory.getLogger(ApplicationService.class);
 
     private static final int MAX_PAGE_SIZE = 100;
 
@@ -63,7 +67,11 @@ public class ApplicationService {
                 costCenter,
                 ApprovalRules.requiredApprovals(request.amount()));
 
-        return InvestmentApplicationResponse.from(applications.save(application));
+        InvestmentApplication saved = applications.save(application);
+        log.info("Investment application created: id={}, requester={}, amount={}, currency={}, requiredApprovals={}",
+                saved.getId(), requester.getUsername(), saved.getAmount(), saved.getCurrency(),
+                saved.getRequiredApprovals());
+        return InvestmentApplicationResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
