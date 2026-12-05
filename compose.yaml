@@ -6,8 +6,6 @@ services:
       POSTGRES_DB: investment
       POSTGRES_USER: investment
       POSTGRES_PASSWORD: investment
-    ports:
-      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -15,6 +13,27 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  backend:
+    build: ./backend
+    container_name: investment-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/investment
+      DB_USERNAME: investment
+      DB_PASSWORD: investment
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  frontend:
+    build: ./frontend
+    container_name: investment-frontend
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:3000:80"
 
 volumes:
   postgres-data:

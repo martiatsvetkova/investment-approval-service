@@ -40,7 +40,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: {
       'Content-Type': 'application/json',
       ...authHeaders(),
-      ...(init.headers ?? {}),
     },
   });
 
