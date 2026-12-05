@@ -59,7 +59,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void approve_belowThreshold_staysPending() throws Exception {
+    void approveBelowThresholdStaysPending() throws Exception {
         long id = createApplication("alice", "2500.00"); // needs 3 approvals
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
@@ -72,7 +72,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void approve_reachingThreshold_finalizesApproved() throws Exception {
+    void approveReachingThresholdFinalizesApproved() throws Exception {
         long id = createApplication("alice", "1000.00"); // needs 1 approval
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
@@ -86,7 +86,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reject_finalizesRejected() throws Exception {
+    void rejectFinalizesRejected() throws Exception {
         long id = createApplication("alice", "1000.00");
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
@@ -98,7 +98,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void duplicateDecision_conflict() throws Exception {
+    void duplicateDecisionConflict() throws Exception {
         long id = createApplication("alice", "2000.00"); // needs 2 approvals
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
@@ -115,7 +115,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void decisionAfterFinal_conflict() throws Exception {
+    void decisionAfterFinalConflict() throws Exception {
         long id = createApplication("alice", "1000.00");
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
@@ -132,7 +132,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void selfApproval_forbidden() throws Exception {
+    void selfApprovalForbidden() throws Exception {
         long id = createApplication("erin", "1000.00"); // erin is REQUESTER + APPROVER
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
@@ -143,7 +143,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void decisionOnMissingApplication_notFound() throws Exception {
+    void decisionOnMissingApplicationNotFound() throws Exception {
         mockMvc.perform(post("/api/v1/applications/999999/decisions")
                         .with(httpBasic("bob", "password"))
                         .contentType("application/json")

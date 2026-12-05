@@ -7,8 +7,10 @@ import com.investment.approval.application.InvestmentApplicationResponse;
 import com.investment.approval.common.ConflictException;
 import com.investment.approval.common.ForbiddenException;
 import com.investment.approval.common.NotFoundException;
+import com.investment.approval.notification.InvestmentApplicationFinalizedEvent;
 import com.investment.approval.security.User;
 import com.investment.approval.security.UserRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,13 +22,16 @@ public class DecisionService {
     private final InvestmentApplicationRepository applications;
     private final ApprovalDecisionRepository decisions;
     private final UserRepository users;
+    private final ApplicationEventPublisher publisher;
 
     public DecisionService(InvestmentApplicationRepository applications,
                            ApprovalDecisionRepository decisions,
-                           UserRepository users) {
+                           UserRepository users,
+                           ApplicationEventPublisher publisher) {
         this.applications = applications;
         this.decisions = decisions;
         this.users = users;
+        this.publisher = publisher;
     }
 
     @Transactional
@@ -51,12 +56,19 @@ public class DecisionService {
 
         if (request.decision() == Decision.REJECT) {
             application.finalizeStatus(ApplicationStatus.REJECTED);
+            publishFinalized(application);
         } else if (decisions.countByApplicationIdAndDecision(applicationId, Decision.APPROVE)
                 >= application.getRequiredApprovals()) {
             application.finalizeStatus(ApplicationStatus.APPROVED);
+            publishFinalized(application);
         }
 
         return toResponse(application);
+    }
+
+    private void publishFinalized(InvestmentApplication application) {
+        publisher.publishEvent(InvestmentApplicationFinalizedEvent.of(
+                application.getId(), application.getRequester().getId(), application.getStatus()));
     }
 
     private InvestmentApplicationResponse toResponse(InvestmentApplication application) {

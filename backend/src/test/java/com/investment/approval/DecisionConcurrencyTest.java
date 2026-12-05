@@ -42,7 +42,7 @@ class DecisionConcurrencyTest extends AbstractIntegrationTest {
     private CostCenterRepository costCenters;
 
     @Test
-    void concurrentFinalApproves_singleFinalTransition() throws Exception {
+    void concurrentFinalApprovesSingleFinalTransition() throws Exception {
         long category = categories.findAll().stream()
                 .filter(c -> "IT Equipment".equals(c.getName()))
                 .findFirst()
