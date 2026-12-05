@@ -16,9 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Authentication and URL-based authorization tests. Requests go through the real Spring
  * Security filter chain (stateless HTTP Basic) with demo users loaded from the database.
  *
- * <p>Application/approval controllers are added in later stages, so a correct role reaches
- * the dispatcher and gets 404 (no handler yet), while a wrong role is rejected by the
- * authorization filter with 403.</p>
+ * <p>The decision controller is added in a later stage, so an APPROVER there reaches the
+ * dispatcher and gets 404 (no handler yet). The application controller already exists, so a
+ * REQUESTER posting an empty body gets 400 (validation), not 403.</p>
  */
 @AutoConfigureMockMvc
 class SecurityTest extends AbstractIntegrationTest {
@@ -87,11 +87,12 @@ class SecurityTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void requesterGets404OnMissingApplicationEndpoint() throws Exception {
+    void requesterReachesApplicationsEndpoint() throws Exception {
+        // alice has REQUESTER, so authorization passes; the empty body then fails validation (400), not 403.
         mockMvc.perform(post("/api/v1/applications")
                         .with(httpBasic("alice", "password"))
                         .contentType("application/json")
                         .content("{}"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isBadRequest());
     }
 }

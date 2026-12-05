@@ -64,6 +64,23 @@ public class InvestmentApplication {
     protected InvestmentApplication() {
     }
 
+    public static InvestmentApplication create(String title, String description, BigDecimal amount, String currency,
+                                               User requester, CostCenter costCenter, int requiredApprovals) {
+        InvestmentApplication application = new InvestmentApplication();
+        application.title = title;
+        application.description = description;
+        application.amount = amount;
+        application.currency = currency;
+        application.requester = requester;
+        application.costCenter = costCenter;
+        application.requiredApprovals = requiredApprovals;
+        application.status = ApplicationStatus.PENDING;
+        Instant now = Instant.now();
+        application.createdAt = now;
+        application.updatedAt = now;
+        return application;
+    }
+
     public Long getId() {
         return id;
     }
