@@ -12,6 +12,7 @@ import java.util.List;
 
 public record InvestmentApplicationResponse(
         Long id,
+        String referenceNumber,
         String title,
         String description,
         BigDecimal amount,
@@ -25,22 +26,24 @@ public record InvestmentApplicationResponse(
         ApplicationStatus status,
         int requiredApprovals,
         int receivedApprovals,
+        boolean userHasDecided,
         Instant createdAt,
         Instant updatedAt,
         Instant finalizedAt,
         List<DecisionResponse> decisions) {
 
     public static InvestmentApplicationResponse from(InvestmentApplication ia) {
-        return from(ia, 0, List.of());
+        return from(ia, 0, List.of(), false);
     }
 
     public static InvestmentApplicationResponse from(InvestmentApplication ia, int receivedApprovals,
-                                                     List<DecisionResponse> decisions) {
+                                                     List<DecisionResponse> decisions, boolean userHasDecided) {
         CostCenter costCenter = ia.getCostCenter();
         Category category = costCenter.getCategory();
         User requester = ia.getRequester();
         return new InvestmentApplicationResponse(
                 ia.getId(),
+                ia.getReferenceNumber(),
                 ia.getTitle(),
                 ia.getDescription(),
                 ia.getAmount(),
@@ -54,6 +57,7 @@ public record InvestmentApplicationResponse(
                 ia.getStatus(),
                 ia.getRequiredApprovals(),
                 receivedApprovals,
+                userHasDecided,
                 ia.getCreatedAt(),
                 ia.getUpdatedAt(),
                 ia.getFinalizedAt(),

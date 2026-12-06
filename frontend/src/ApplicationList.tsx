@@ -1,13 +1,35 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { api } from './api';
-import type { InvestmentApplication, Page } from './types';
+import { formatDate, formatMoney } from './format';
+import StatusChip from './StatusChip';
+import ApprovalProgress from './ApprovalProgress';
+import { DecisionDialog } from './ApplicationDetail';
+import type { InvestmentApplication, Me, Page } from './types';
 
-export default function ApplicationList({ onOpen }: { onOpen: (id: number) => void }) {
+type DecisionKind = 'APPROVE' | 'REJECT';
+
+export default function ApplicationList({
+  me,
+  onOpen,
+  refreshKey,
+  onDecided,
+}: {
+  me: Me;
+  onOpen: (id: number) => void;
+  refreshKey: number;
+  onDecided: () => void;
+}) {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(0);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
   const [data, setData] = useState<Page<InvestmentApplication> | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [decidedIds, setDecidedIds] = useState<number[]>([]);
+  const [pendingDecision, setPendingDecision] = useState<{ id: number; decision: DecisionKind } | null>(null);
+  const [comment, setComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [decisionError, setDecisionError] = useState('');
 
   useEffect(() => {
     setLoading(true);
@@ -17,72 +39,244 @@ export default function ApplicationList({ onOpen }: { onOpen: (id: number) => vo
       .then(setData)
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'))
       .finally(() => setLoading(false));
-  }, [status, page]);
+  }, [status, page, refreshKey]);
+
+  function canDecide(application: InvestmentApplication): boolean {
+    return (
+      me.roles.includes('APPROVER') &&
+      application.status === 'PENDING' &&
+      application.requesterUsername !== me.username &&
+      !application.userHasDecided &&
+      !decidedIds.includes(application.id)
+    );
+  }
+
+  function openDecision(id: number, decision: DecisionKind) {
+    setDecisionError('');
+    setComment('');
+    setPendingDecision({ id, decision });
+  }
+
+  async function confirmDecision() {
+    if (!pendingDecision) {
+      return;
+    }
+    setDecisionError('');
+    setSubmitting(true);
+    try {
+      const trimmed = comment.trim();
+      await api.decide(pendingDecision.id, pendingDecision.decision, trimmed || undefined);
+      setDecidedIds((ids) => [...ids, pendingDecision.id]);
+      setPendingDecision(null);
+      setComment('');
+      onDecided();
+    } catch (err) {
+      setDecisionError(err instanceof Error ? err.message : 'Decision failed');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
-    <div>
-      <h2>Applications</h2>
-      <label>
-        Status{' '}
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(0);
-          }}
-        >
-          <option value="">All</option>
-          <option value="PENDING">Pending</option>
-          <option value="APPROVED">Approved</option>
-          <option value="REJECTED">Rejected</option>
-        </select>
-      </label>
+    <div className="page">
+      <div className="page-head">
+        <h1>Investment applications</h1>
+        <p className="muted">Manage and review investment requests.</p>
+      </div>
+
+      <div className="toolbar">
+        <label className="field-label">
+          Status
+          <select
+            className="select"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(0);
+              setExpandedId(null);
+            }}
+          >
+            <option value="">All statuses</option>
+            <option value="PENDING">Pending</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
+        </label>
+      </div>
 
       {error && <p className="error">{error}</p>}
 
-      {loading ? (
-        <p>Loading…</p>
-      ) : !data || data.items.length === 0 ? (
-        <p>No applications.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Amount</th>
-              <th>Status</th>
-              <th>Progress</th>
-              <th>Requester</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((application) => (
-              <tr key={application.id} onClick={() => onOpen(application.id)} style={{ cursor: 'pointer' }}>
-                <td>{application.title}</td>
-                <td>
-                  {application.amount} {application.currency}
-                </td>
-                <td>{application.status}</td>
-                <td>
-                  {application.receivedApprovals}/{application.requiredApprovals}
-                </td>
-                <td>{application.requesterUsername}</td>
+      {loading && !data ? (
+        <p className="muted">Loading…</p>
+      ) : data && data.items.length > 0 ? (
+        <div className="card">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Application</th>
+                <th>Category / Cost center</th>
+                <th className="num">Amount</th>
+                <th>Approvals</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.items.map((application) => {
+                const expanded = expandedId === application.id;
+                return (
+                  <Fragment key={application.id}>
+                    <tr
+                      className={expanded ? 'is-expanded' : undefined}
+                      onClick={() => setExpandedId(expanded ? null : application.id)}
+                    >
+                      <td className="cell-title">
+                        <span className="muted" style={{ fontFamily: 'monospace' }}>
+                          {application.referenceNumber}
+                        </span>
+                        <br />
+                        {application.title}
+                      </td>
+                      <td className="muted">
+                        {application.categoryName} / {application.costCenterName}
+                      </td>
+                      <td className="num money">{formatMoney(application.amount, application.currency)}</td>
+                      <td>
+                        <ApprovalProgress
+                          received={application.receivedApprovals}
+                          required={application.requiredApprovals}
+                        />
+                      </td>
+                      <td>
+                        <StatusChip status={application.status} />
+                      </td>
+                      <td className="muted">{formatDate(application.createdAt)}</td>
+                      <td>
+                        <button
+                          className="icon-button"
+                          aria-expanded={expanded}
+                          aria-label={expanded ? 'Collapse application' : 'Expand application'}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setExpandedId(expanded ? null : application.id);
+                          }}
+                        >
+                          <span className={expanded ? 'chevron open' : 'chevron'} />
+                        </button>
+                      </td>
+                    </tr>
+                    {expanded && (
+                      <tr className="quick-view">
+                        <td colSpan={7}>
+                          <div className="quick-grid">
+                            <div>
+                              <div className="quick-label">Reference</div>
+                              <div className="reference-value">{application.referenceNumber}</div>
+                            </div>
+                            <div>
+                              <div className="quick-label">Submitted by</div>
+                              <div>{application.requesterUsername}</div>
+                            </div>
+                            <div>
+                              <div className="quick-label">Submitted on</div>
+                              <div>{formatDate(application.createdAt)}</div>
+                            </div>
+                            <div className="quick-description">
+                              <div className="quick-label">Description</div>
+                              <p>{application.description}</p>
+                            </div>
+                          </div>
+                          <div className="quick-actions">
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => onOpen(application.id)}
+                            >
+                              View details
+                            </button>
+                            {(application.userHasDecided || decidedIds.includes(application.id)) &&
+                              application.status === 'PENDING' && (
+                              <span className="muted">You have already recorded your decision.</span>
+                            )}
+                            {canDecide(application) && (
+                              <div className="quick-decisions">
+                                <button
+                                  className="btn btn-danger-outline btn-sm"
+                                  disabled={submitting}
+                                  onClick={() => openDecision(application.id, 'REJECT')}
+                                >
+                                  Reject
+                                </button>
+                                <button
+                                  className="btn btn-approve btn-sm"
+                                  disabled={submitting}
+                                  onClick={() => openDecision(application.id, 'APPROVE')}
+                                >
+                                  Approve
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        !error && (
+          <div className="empty-state">
+            <p>No applications{status ? ' match this filter' : ' yet'}.</p>
+          </div>
+        )
       )}
 
-      {!loading && data && data.totalPages > 0 && (
-        <p>
-          <button disabled={page === 0} onClick={() => setPage(page - 1)}>
+      {data && data.totalPages > 0 && (
+        <div className="pagination">
+          <button
+            className="btn btn-secondary"
+            disabled={page === 0}
+            onClick={() => {
+              setExpandedId(null);
+              setPage(page - 1);
+            }}
+          >
             Previous
           </button>
-          Page {data.page + 1} of {data.totalPages}
-          <button disabled={page >= data.totalPages - 1} onClick={() => setPage(page + 1)}>
+          <span className="muted">
+            Page {data.page + 1} of {data.totalPages}
+          </span>
+          <button
+            className="btn btn-secondary"
+            disabled={page >= data.totalPages - 1}
+            onClick={() => {
+              setExpandedId(null);
+              setPage(page + 1);
+            }}
+          >
             Next
           </button>
-        </p>
+        </div>
+      )}
+
+      {pendingDecision && (
+        <DecisionDialog
+          decision={pendingDecision.decision}
+          comment={comment}
+          submitting={submitting}
+          error={decisionError}
+          onComment={setComment}
+          onCancel={() => {
+            if (!submitting) {
+              setPendingDecision(null);
+              setDecisionError('');
+            }
+          }}
+          onConfirm={confirmDecision}
+        />
       )}
     </div>
   );

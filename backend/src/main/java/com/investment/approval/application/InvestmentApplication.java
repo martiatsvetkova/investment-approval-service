@@ -25,6 +25,9 @@ public class InvestmentApplication {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "reference_number", nullable = false, unique = true, updatable = false, length = 50)
+    private String referenceNumber;
+
     @Column(nullable = false, length = 200)
     private String title;
 
@@ -65,7 +68,8 @@ public class InvestmentApplication {
     }
 
     public static InvestmentApplication create(String title, String description, BigDecimal amount, String currency,
-                                               User requester, CostCenter costCenter, int requiredApprovals) {
+                                               User requester, CostCenter costCenter, int requiredApprovals,
+                                               String referenceNumber) {
         InvestmentApplication application = new InvestmentApplication();
         application.title = title;
         application.description = description;
@@ -74,6 +78,7 @@ public class InvestmentApplication {
         application.requester = requester;
         application.costCenter = costCenter;
         application.requiredApprovals = requiredApprovals;
+        application.referenceNumber = referenceNumber;
         application.status = ApplicationStatus.PENDING;
         Instant now = Instant.now();
         application.createdAt = now;
@@ -89,6 +94,10 @@ public class InvestmentApplication {
 
     public Long getId() {
         return id;
+    }
+
+    public String getReferenceNumber() {
+        return referenceNumber;
     }
 
     public String getTitle() {

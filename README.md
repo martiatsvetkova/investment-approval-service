@@ -2,7 +2,7 @@
 
 A service for submitting investment applications and approving or rejecting them. Built with Spring Boot, PostgreSQL, and a React frontend.
 
-- An **investment application (IA)** has a title, description, amount, currency, category and cost center.
+- An **investment application (IA)** has a title, description, amount, currency, category, cost center and a human-readable reference number (for example `IA-2026-0001`).
 - The number of approvers required is `ceil(amount / 1000)`.
 - An application is **approved** once it has the required number of approvals, and **rejected** on the first rejection.
 
@@ -41,6 +41,8 @@ All demo users share the password **`password`** (seeded by Flyway).
 | `carol` | APPROVER |
 | `dave` | APPROVER |
 | `erin` | REQUESTER, APPROVER |
+| `frank` | REQUESTER |
+| `grace` | REQUESTER |
 
 To try it: log in as `alice`, create an application, log in as `bob` and approve it.
 
@@ -62,7 +64,7 @@ The test suite covers the approval rules (including edge cases), validation, acc
 - **Authentication**: stateless HTTP Basic, users and roles stored in PostgreSQL, BCrypt password hashing.
 - **Access model (global)**: approvers see all applications; requesters see only their own.
 - **Concurrency**: `PESSIMISTIC_WRITE` serializes decisions; the database also enforces one decision per approver.
-- **Events**: a finalization event is published in-process and handled after the transaction commits.
+- **Events**: a finalization event is published through a domain port (`FinalizationEventPublisher` → `InProcessFinalizationEventPublisher`) and handled after the transaction commits.
 
 ## Design decisions and trade-offs
 
@@ -70,8 +72,9 @@ The test suite covers the approval rules (including edge cases), validation, acc
 - **HTTP Basic + DB-backed users** instead of JWT/OAuth2 — the task allows simple auth, and this keeps the code small while preserving foreign-key integrity between users, applications and decisions.
 - **Single global access mode** instead of category-based routing — the task does not require routing, so any N distinct approvers may approve.
 - **React + TypeScript** instead of Angular — Angular is preferred by the task but React is allowed; React was chosen to keep the focus on the backend.
-- **In-process event + `AFTER_COMMIT`** instead of a message broker — the task allows an in-process implementation.
+- **In-process event via a domain port** (`FinalizationEventPublisher` → `InProcessFinalizationEventPublisher` over Spring's `ApplicationEventPublisher`) instead of a message broker — this is the task's "abstraction with an in-process implementation". The listener handles the event with `AFTER_COMMIT`, so a rollback never notifies.
 - **EUR only** — single-currency assumption, so the threshold is computed on the nominal amount with no FX conversion.
+- **Human-readable reference number** (`IA-2026-0001`) — generated from a PostgreSQL sequence and stored separately from the numeric `id`; the sequence is global (never reset per year), so numbers stay unique and gaps are harmless.
 - **`PESSIMISTIC_WRITE`** for decision concurrency — simple and correct for a single-instance service.
 
 ## Assumptions

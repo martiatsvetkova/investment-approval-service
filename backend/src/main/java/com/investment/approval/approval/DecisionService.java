@@ -7,10 +7,10 @@ import com.investment.approval.application.InvestmentApplicationResponse;
 import com.investment.approval.common.ConflictException;
 import com.investment.approval.common.ForbiddenException;
 import com.investment.approval.common.NotFoundException;
+import com.investment.approval.notification.FinalizationEventPublisher;
 import com.investment.approval.notification.InvestmentApplicationFinalizedEvent;
 import com.investment.approval.security.User;
 import com.investment.approval.security.UserRepository;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,16 +22,16 @@ public class DecisionService {
     private final InvestmentApplicationRepository applications;
     private final ApprovalDecisionRepository decisions;
     private final UserRepository users;
-    private final ApplicationEventPublisher publisher;
+    private final FinalizationEventPublisher eventPublisher;
 
     public DecisionService(InvestmentApplicationRepository applications,
                            ApprovalDecisionRepository decisions,
                            UserRepository users,
-                           ApplicationEventPublisher publisher) {
+                           FinalizationEventPublisher eventPublisher) {
         this.applications = applications;
         this.decisions = decisions;
         this.users = users;
-        this.publisher = publisher;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -67,7 +67,7 @@ public class DecisionService {
     }
 
     private void publishFinalized(InvestmentApplication application) {
-        publisher.publishEvent(InvestmentApplicationFinalizedEvent.of(
+        eventPublisher.publish(InvestmentApplicationFinalizedEvent.of(
                 application.getId(), application.getRequester().getId(), application.getStatus()));
     }
 
@@ -79,7 +79,8 @@ public class DecisionService {
         int receivedApprovals = (int) decisionEntities.stream()
                 .filter(d -> d.getDecision() == Decision.APPROVE)
                 .count();
-        return InvestmentApplicationResponse.from(application, receivedApprovals, decisionResponses);
+        // The current approver just recorded a decision, so they have decided.
+        return InvestmentApplicationResponse.from(application, receivedApprovals, decisionResponses, true);
     }
 
     private User currentUser(String username) {

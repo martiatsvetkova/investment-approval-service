@@ -2,12 +2,18 @@ package com.investment.approval;
 
 import com.investment.approval.catalog.CategoryRepository;
 import com.investment.approval.catalog.CostCenterRepository;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -63,6 +69,7 @@ class ApplicationApiTest extends AbstractIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", startsWith("/api/v1/applications/")))
                 .andExpect(jsonPath("$.title").value("New laptops"))
+                .andExpect(jsonPath("$.referenceNumber", matchesPattern("IA-\\d{4}-\\d{4,}")))
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.requiredApprovals").value(3))
                 .andExpect(jsonPath("$.receivedApprovals").value(0))
@@ -106,6 +113,32 @@ class ApplicationApiTest extends AbstractIntegrationTest {
                         .contentType("application/json")
                         .content(body(otherCategory, costCenter, "100.00")))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void referenceNumberIsGeneratedAndUnique() throws Exception {
+        long category = categoryId("IT Equipment");
+        long costCenter = costCenterId("Engineering");
+
+        String first = referenceNumberOf(body(category, costCenter, "100.00"));
+        String second = referenceNumberOf(body(category, costCenter, "200.00"));
+
+        assertTrue(first.matches("IA-\\d{4}-\\d{4,}"), "unexpected format: " + first);
+        assertTrue(second.matches("IA-\\d{4}-\\d{4,}"), "unexpected format: " + second);
+        assertNotEquals(first, second);
+    }
+
+    private String referenceNumberOf(String requestBody) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/applications")
+                        .with(httpBasic("alice", "password"))
+                        .contentType("application/json")
+                        .content(requestBody))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String body = result.getResponse().getContentAsString();
+        Matcher matcher = Pattern.compile("\"referenceNumber\"\\s*:\\s*\"([^\"]+)\"").matcher(body);
+        assertTrue(matcher.find(), "referenceNumber missing in response: " + body);
+        return matcher.group(1);
     }
 
     @Test

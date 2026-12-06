@@ -31,7 +31,7 @@ class SchemaAndSeedTest extends AbstractIntegrationTest {
 
     @Test
     void seedDataIsReadable() {
-        assertEquals(5L, users.count());
+        assertEquals(7L, users.count());
         assertEquals(3L, categories.count());
         assertEquals(4L, costCenters.count());
 
@@ -45,6 +45,14 @@ class SchemaAndSeedTest extends AbstractIntegrationTest {
         User erin = users.findByUsername("erin").orElseThrow();
         assertTrue(erin.getRoles().contains(Role.REQUESTER));
         assertTrue(erin.getRoles().contains(Role.APPROVER));
+
+        User frank = users.findByUsername("frank").orElseThrow();
+        assertEquals(1, frank.getRoles().size());
+        assertTrue(frank.getRoles().contains(Role.REQUESTER));
+
+        User grace = users.findByUsername("grace").orElseThrow();
+        assertEquals(1, grace.getRoles().size());
+        assertTrue(grace.getRoles().contains(Role.REQUESTER));
 
         CostCenter engineering = costCenters.findAll().stream()
                 .filter(c -> "Engineering".equals(c.getName()))

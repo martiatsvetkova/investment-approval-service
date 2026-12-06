@@ -27,4 +27,12 @@ public interface ApprovalDecisionRepository extends JpaRepository<ApprovalDecisi
             """)
     List<Object[]> countByApplicationIdInAndDecision(@Param("applicationIds") List<Long> applicationIds,
                                                      @Param("decision") Decision decision);
+
+    @Query("""
+            select d.application.id
+            from ApprovalDecision d
+            where d.approver.id = :approverId and d.application.id in :applicationIds
+            """)
+    List<Long> findApplicationIdsDecidedBy(@Param("approverId") Long approverId,
+                                           @Param("applicationIds") List<Long> applicationIds);
 }

@@ -21,9 +21,12 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Year;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ApplicationService {
@@ -65,13 +68,19 @@ public class ApplicationService {
                 request.currency(),
                 requester,
                 costCenter,
-                ApprovalRules.requiredApprovals(request.amount()));
+                ApprovalRules.requiredApprovals(request.amount()),
+                referenceNumber());
 
         InvestmentApplication saved = applications.save(application);
-        log.info("Investment application created: id={}, requester={}, amount={}, currency={}, requiredApprovals={}",
-                saved.getId(), requester.getUsername(), saved.getAmount(), saved.getCurrency(),
-                saved.getRequiredApprovals());
+        log.info("Investment application created: id={}, referenceNumber={}, requester={}, amount={}, currency={}, requiredApprovals={}",
+                saved.getId(), saved.getReferenceNumber(), requester.getUsername(), saved.getAmount(),
+                saved.getCurrency(), saved.getRequiredApprovals());
         return InvestmentApplicationResponse.from(saved);
+    }
+
+    private String referenceNumber() {
+        long sequence = applications.nextReferenceNumber();
+        return "IA-" + Year.now().getValue() + "-" + String.format("%04d", sequence);
     }
 
     @Transactional(readOnly = true)
@@ -91,12 +100,16 @@ public class ApplicationService {
         }
 
         Page<InvestmentApplication> result = applications.findAll(spec, pageable);
-        Map<Long, Integer> approvalCounts = approvalCounts(
-                result.getContent().stream().map(InvestmentApplication::getId).toList());
+        List<Long> applicationIds = result.getContent().stream().map(InvestmentApplication::getId).toList();
+        Map<Long, Integer> approvalCounts = approvalCounts(applicationIds);
+        Set<Long> decidedIds = applicationIds.isEmpty()
+                ? Set.of()
+                : new HashSet<>(decisions.findApplicationIdsDecidedBy(user.getId(), applicationIds));
 
         List<InvestmentApplicationResponse> items = result.getContent().stream()
                 .map(ia -> InvestmentApplicationResponse.from(
-                        ia, approvalCounts.getOrDefault(ia.getId(), 0), List.of()))
+                        ia, approvalCounts.getOrDefault(ia.getId(), 0), List.of(),
+                        decidedIds.contains(ia.getId())))
                 .toList();
 
         return new PageResponse<>(items, result.getNumber(), result.getSize(),
@@ -115,10 +128,10 @@ public class ApplicationService {
             throw new NotFoundException("Investment application not found");
         }
 
-        return toResponse(application);
+        return toResponse(application, user);
     }
 
-    private InvestmentApplicationResponse toResponse(InvestmentApplication application) {
+    private InvestmentApplicationResponse toResponse(InvestmentApplication application, User user) {
         List<ApprovalDecision> decisionEntities = decisions.findByApplicationIdOrdered(application.getId());
         List<InvestmentApplicationResponse.DecisionResponse> decisionResponses = decisionEntities.stream()
                 .map(InvestmentApplicationResponse.DecisionResponse::from)
@@ -126,7 +139,8 @@ public class ApplicationService {
         int receivedApprovals = (int) decisionEntities.stream()
                 .filter(d -> d.getDecision() == Decision.APPROVE)
                 .count();
-        return InvestmentApplicationResponse.from(application, receivedApprovals, decisionResponses);
+        boolean userHasDecided = decisions.existsDecision(application.getId(), user.getId());
+        return InvestmentApplicationResponse.from(application, receivedApprovals, decisionResponses, userHasDecided);
     }
 
     private Map<Long, Integer> approvalCounts(List<Long> applicationIds) {

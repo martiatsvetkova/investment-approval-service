@@ -23,4 +23,7 @@ public interface InvestmentApplicationRepository
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from InvestmentApplication a where a.id = :id")
     Optional<InvestmentApplication> findByIdForUpdate(@Param("id") Long id);
+
+    @Query(value = "SELECT nextval('ia_reference_seq')", nativeQuery = true)
+    Long nextReferenceNumber();
 }

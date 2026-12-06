@@ -9,6 +9,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -112,6 +113,33 @@ class DecisionApiTest extends AbstractIntegrationTest {
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void userHasDecidedFlagReflectsVote() throws Exception {
+        long id = createApplication("alice", "2000.00"); // needs 2 approvals
+
+        // Nobody has voted yet.
+        mockMvc.perform(get("/api/v1/applications").with(httpBasic("bob", "password")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].userHasDecided").value(false));
+
+        // Bob approves; the decision response marks him as having decided.
+        mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
+                        .with(httpBasic("bob", "password"))
+                        .contentType("application/json")
+                        .content("{\"decision\":\"APPROVE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userHasDecided").value(true));
+
+        // Bob sees his decision in the list; Carol (another approver) does not.
+        mockMvc.perform(get("/api/v1/applications").with(httpBasic("bob", "password")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].userHasDecided").value(true));
+
+        mockMvc.perform(get("/api/v1/applications").with(httpBasic("carol", "password")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].userHasDecided").value(false));
     }
 
     @Test

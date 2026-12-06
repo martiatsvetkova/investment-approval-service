@@ -24,6 +24,7 @@ export interface Decision {
 
 export interface InvestmentApplication {
   id: number;
+  referenceNumber: string;
   title: string;
   description: string;
   amount: number;
@@ -37,6 +38,7 @@ export interface InvestmentApplication {
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   requiredApprovals: number;
   receivedApprovals: number;
+  userHasDecided: boolean;
   createdAt: string;
   updatedAt: string;
   finalizedAt: string | null;
