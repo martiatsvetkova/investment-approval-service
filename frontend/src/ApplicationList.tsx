@@ -32,13 +32,31 @@ export default function ApplicationList({
   const [decisionError, setDecisionError] = useState('');
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     setError('');
     api
       .listApplications({ status: status || undefined, page, size: 10 })
-      .then(setData)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'))
-      .finally(() => setLoading(false));
+      .then((loaded) => {
+        if (cancelled) return;
+        // If the current page fell out of range (e.g. data shrank after a decision),
+        // step back to the last existing page and keep showing the previous list
+        // until that follow-up request resolves (no empty "Page 3 of 1" flash).
+        if (loaded.totalPages > 0 && page >= loaded.totalPages) {
+          setPage(loaded.totalPages - 1);
+          return;
+        }
+        setData(loaded);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [status, page, refreshKey]);
 
   function canDecide(application: InvestmentApplication): boolean {

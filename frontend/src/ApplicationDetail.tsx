@@ -243,24 +243,20 @@ export function DecisionDialog({
         <p className="muted">
           {rejecting
             ? 'A rejection finalizes the application. You can add an optional comment.'
-            : 'This records your approval.'}
+            : 'This records your approval. You can add an optional comment.'}
         </p>
         {error && <p className="error">{error}</p>}
-        {rejecting && (
-          <>
-            <label className="field-label" htmlFor="decision-comment">
-              Comment
-            </label>
-            <textarea
-              id="decision-comment"
-              className="textarea"
-              value={comment}
-              onChange={(event) => onComment(event.target.value)}
-              maxLength={2000}
-              rows={4}
-            />
-          </>
-        )}
+        <label className="field-label" htmlFor="decision-comment">
+          Comment <span className="muted">(optional)</span>
+        </label>
+        <textarea
+          id="decision-comment"
+          className="textarea"
+          value={comment}
+          onChange={(event) => onComment(event.target.value)}
+          maxLength={2000}
+          rows={4}
+        />
         <div className="decision-actions">
           <button className="btn btn-secondary" disabled={submitting} onClick={onCancel}>
             Cancel

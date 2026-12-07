@@ -48,7 +48,12 @@ To try it: log in as `alice`, create an application, log in as `bob` and approve
 
 ## How to run the tests
 
-Prerequisites: Docker (tests use Testcontainers to start PostgreSQL) and JDK 21.
+Prerequisites: JDK 21 and a **running** Docker daemon (for example, Docker Desktop).
+The tests use Testcontainers to start a real PostgreSQL in a Docker container, so
+Docker must be available while they run.
+
+The Docker image build intentionally skips the tests (`mvn -DskipTests` in
+`backend/Dockerfile`); run them separately, as shown below.
 
 ```bash
 cd backend
@@ -61,7 +66,7 @@ The test suite covers the approval rules (including edge cases), validation, acc
 
 - **Modular monolith, package-by-feature**: `application`, `approval`, `catalog`, `security`, `notification`, `common`.
 - **Stack**: Spring Boot 4.2, Java 21, Spring Data JPA, Spring Security, PostgreSQL, Flyway (schema and seed migrations), springdoc (OpenAPI).
-- **Authentication**: stateless HTTP Basic, users and roles stored in PostgreSQL, BCrypt password hashing.
+- **Authentication**: stateless JWT (Spring Security OAuth2 Resource Server, RS256) issued by a JSON login endpoint, users and roles stored in PostgreSQL, BCrypt password hashing.
 - **Access model (global)**: approvers see all applications; requesters see only their own.
 - **Concurrency**: `PESSIMISTIC_WRITE` serializes decisions; the database also enforces one decision per approver.
 - **Events**: a finalization event is published through a domain port (`FinalizationEventPublisher` → `InProcessFinalizationEventPublisher`) and handled after the transaction commits.
@@ -69,7 +74,7 @@ The test suite covers the approval rules (including edge cases), validation, acc
 ## Design decisions and trade-offs
 
 - **Spring Boot 4.2 / Java 21** — kept the generated baseline instead of downgrading.
-- **HTTP Basic + DB-backed users** instead of JWT/OAuth2 — the task allows simple auth, and this keeps the code small while preserving foreign-key integrity between users, applications and decisions.
+- **JWT (OAuth2 Resource Server, RS256) + a JSON login endpoint** instead of HTTP Basic or server-side sessions — stateless, fits the SPA + REST API, and shows modern Spring Security. Access tokens have a configurable TTL (2 hours by default, overridable via `JWT_ACCESS_TOKEN_TTL`) with no refresh token; signing keys are ephemeral (generated at startup, never in Git).
 - **Single global access mode** instead of category-based routing — the task does not require routing, so any N distinct approvers may approve.
 - **React + TypeScript** instead of Angular — Angular is preferred by the task but React is allowed; React was chosen to keep the focus on the backend.
 - **In-process event via a domain port** (`FinalizationEventPublisher` → `InProcessFinalizationEventPublisher` over Spring's `ApplicationEventPublisher`) instead of a message broker — this is the task's "abstraction with an in-process implementation". The listener handles the event with `AFTER_COMMIT`, so a rollback never notifies.
@@ -92,8 +97,8 @@ The test suite covers the approval rules (including edge cases), validation, acc
 - Event delivery is in-process only: a crash after commit can lose the event (no transactional outbox).
 - Demo users are seeded in the same Flyway migration used for every environment.
 - No end-to-end browser automation tests; the UI is checked manually.
-- The service runs over HTTP with Basic auth for local/demo use only; a real deployment would use HTTPS (TLS) with a different authentication mechanism (for example, a token- or session-based flow or OAuth2).
+- The service runs over HTTP for local/demo use only; a real deployment would use HTTPS (TLS). JWT access tokens are held only in memory with no refresh token, so a page refresh or a server restart logs the user out; the 2-hour TTL is a demo convenience — production would use a shorter TTL with a refresh-token flow.
 
 ## AI usage note
 
-AI tools were used as assistants: ChatGPT helped analyze the task, draft the technical specification and plan the tasks; Cursor AI (mainly the Grok model) helped with the code. I made the design decisions, wrote and adjusted the code, ran every build and test, and fixed the issues found along the way (for example, Testcontainers 2.x artifact coordinates and Spring Boot 4 package renames).
+AI tools were used as assistants: ChatGPT helped analyze the task, draft the technical specification and plan the tasks; Cursor AI (mainly the Grok model) helped with the code. I made the design decisions, wrote and adjusted the code, ran every build and test, and fixed the issues found along the way.

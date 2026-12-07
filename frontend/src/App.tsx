@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, clearCredentials, isAuthenticated } from './api';
+import { api, clearToken, isAuthenticated, setOnUnauthorized } from './api';
 import type { Me } from './types';
 import Login from './Login';
 import ApplicationList from './ApplicationList';
@@ -15,12 +15,16 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    setOnUnauthorized(() => setMe(null));
+  }, []);
+
+  useEffect(() => {
     if (isAuthenticated()) {
       api
         .me()
         .then(setMe)
         .catch(() => {
-          clearCredentials();
+          clearToken();
           setMe(null);
         });
     }
@@ -31,7 +35,7 @@ export default function App() {
   }
 
   const logout = () => {
-    clearCredentials();
+    clearToken();
     setMe(null);
     setView('list');
     setSelectedId(null);

@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { api, setCredentials } from './api';
+import { api } from './api';
 import type { Me } from './types';
 
 const DEMO_ACCOUNTS = [
@@ -18,17 +18,21 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function signIn(login: string, pass: string) {
     setError('');
     setLoading(true);
-    setCredentials(username, password);
     try {
+      await api.login(login, pass);
       onLogin(await api.me());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
       setLoading(false);
     }
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    signIn(username, password);
   }
 
   return (
@@ -81,6 +85,7 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
                 <th>Username</th>
                 <th>Password</th>
                 <th>Roles</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -89,6 +94,16 @@ export default function Login({ onLogin }: { onLogin: (me: Me) => void }) {
                   <td>{account.username}</td>
                   <td>password</td>
                   <td>{account.roles}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={loading}
+                      onClick={() => signIn(account.username, 'password')}
+                    >
+                      Sign in as
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -3,22 +3,25 @@ import type {
   CostCenter,
   CreateApplicationInput,
   InvestmentApplication,
+  LoginResponse,
   Me,
   Page,
 } from './types';
 
-let credentials: { username: string; password: string } | null = null;
+let token: string | null = null;
 
-export function setCredentials(username: string, password: string): void {
-  credentials = { username, password };
+export function clearToken(): void {
+  token = null;
 }
 
-export function clearCredentials(): void {
-  credentials = null;
+let onUnauthorized: (() => void) | null = null;
+
+export function setOnUnauthorized(handler: () => void): void {
+  onUnauthorized = handler;
 }
 
 export function isAuthenticated(): boolean {
-  return credentials !== null;
+  return token !== null;
 }
 
 export class ApiError extends Error {
@@ -28,10 +31,10 @@ export class ApiError extends Error {
 }
 
 function authHeaders(): Record<string, string> {
-  if (!credentials) {
+  if (!token) {
     return {};
   }
-  return { Authorization: `Basic ${btoa(`${credentials.username}:${credentials.password}`)}` };
+  return { Authorization: `Bearer ${token}` };
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -42,6 +45,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...authHeaders(),
     },
   });
+
+  if (response.status === 401 && token) {
+    // Access token expired or invalid: drop it so the user re-authenticates.
+    clearToken();
+    onUnauthorized?.();
+  }
 
   if (!response.ok) {
     let detail = response.statusText;
@@ -72,6 +81,13 @@ function query(params: Record<string, string | number | undefined>): string {
 }
 
 export const api = {
+  login: async (username: string, password: string): Promise<void> => {
+    const response = await request<LoginResponse>('/api/v1/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    token = response.accessToken;
+  },
   me: () => request<Me>('/api/v1/me'),
   categories: () => request<Category[]>('/api/v1/categories'),
   costCenters: (categoryId: number) =>

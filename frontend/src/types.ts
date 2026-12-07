@@ -61,3 +61,9 @@ export interface CreateApplicationInput {
   categoryId: number;
   costCenterId: number;
 }
+
+export interface LoginResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresInSeconds: number;
+}

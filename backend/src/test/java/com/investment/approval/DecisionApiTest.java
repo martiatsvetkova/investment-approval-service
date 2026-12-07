@@ -8,7 +8,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,7 +48,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
         String body = "{\"title\":\"Test\",\"description\":\"d\",\"amount\":" + amount
                 + ",\"currency\":\"EUR\",\"categoryId\":" + category + ",\"costCenterId\":" + costCenter + "}";
         String location = mockMvc.perform(post("/api/v1/applications")
-                        .with(httpBasic(requester, "password"))
+                        .with(authedAs(requester, "REQUESTER"))
                         .contentType("application/json")
                         .content(body))
                 .andExpect(status().isCreated())
@@ -64,7 +63,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
         long id = createApplication("alice", "2500.00"); // needs 3 approvals
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
-                        .with(httpBasic("bob", "password"))
+                        .with(authedAs("bob", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isOk())
@@ -77,7 +76,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
         long id = createApplication("alice", "1000.00"); // needs 1 approval
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
-                        .with(httpBasic("bob", "password"))
+                        .with(authedAs("bob", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isOk())
@@ -91,7 +90,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
         long id = createApplication("alice", "1000.00");
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
-                        .with(httpBasic("bob", "password"))
+                        .with(authedAs("bob", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"REJECT\",\"comment\":\"Too expensive\"}"))
                 .andExpect(status().isOk())
@@ -103,13 +102,13 @@ class DecisionApiTest extends AbstractIntegrationTest {
         long id = createApplication("alice", "2000.00"); // needs 2 approvals
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
-                        .with(httpBasic("bob", "password"))
+                        .with(authedAs("bob", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
-                        .with(httpBasic("bob", "password"))
+                        .with(authedAs("bob", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isConflict());
@@ -120,24 +119,24 @@ class DecisionApiTest extends AbstractIntegrationTest {
         long id = createApplication("alice", "2000.00"); // needs 2 approvals
 
         // Nobody has voted yet.
-        mockMvc.perform(get("/api/v1/applications").with(httpBasic("bob", "password")))
+        mockMvc.perform(get("/api/v1/applications").with(authedAs("bob", "APPROVER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].userHasDecided").value(false));
 
         // Bob approves; the decision response marks him as having decided.
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
-                        .with(httpBasic("bob", "password"))
+                        .with(authedAs("bob", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userHasDecided").value(true));
 
         // Bob sees his decision in the list; Carol (another approver) does not.
-        mockMvc.perform(get("/api/v1/applications").with(httpBasic("bob", "password")))
+        mockMvc.perform(get("/api/v1/applications").with(authedAs("bob", "APPROVER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].userHasDecided").value(true));
 
-        mockMvc.perform(get("/api/v1/applications").with(httpBasic("carol", "password")))
+        mockMvc.perform(get("/api/v1/applications").with(authedAs("carol", "APPROVER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].userHasDecided").value(false));
     }
@@ -147,13 +146,13 @@ class DecisionApiTest extends AbstractIntegrationTest {
         long id = createApplication("alice", "1000.00");
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
-                        .with(httpBasic("bob", "password"))
+                        .with(authedAs("bob", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
-                        .with(httpBasic("carol", "password"))
+                        .with(authedAs("carol", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isConflict());
@@ -164,7 +163,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
         long id = createApplication("erin", "1000.00"); // erin is REQUESTER + APPROVER
 
         mockMvc.perform(post("/api/v1/applications/" + id + "/decisions")
-                        .with(httpBasic("erin", "password"))
+                        .with(authedAs("erin", "REQUESTER", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isForbidden());
@@ -173,7 +172,7 @@ class DecisionApiTest extends AbstractIntegrationTest {
     @Test
     void decisionOnMissingApplicationNotFound() throws Exception {
         mockMvc.perform(post("/api/v1/applications/999999/decisions")
-                        .with(httpBasic("bob", "password"))
+                        .with(authedAs("bob", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isNotFound());

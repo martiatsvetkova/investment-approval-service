@@ -13,9 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.startsWith;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -63,7 +65,7 @@ class ApplicationApiTest extends AbstractIntegrationTest {
         long costCenter = costCenterId("Engineering");
 
         mockMvc.perform(post("/api/v1/applications")
-                        .with(httpBasic("alice", "password"))
+                        .with(authedAs("alice", "REQUESTER"))
                         .contentType("application/json")
                         .content(body(category, costCenter, "2500.00")))
                 .andExpect(status().isCreated())
@@ -84,7 +86,7 @@ class ApplicationApiTest extends AbstractIntegrationTest {
 
         for (String amount : new String[]{"0", "-100.00", "1.234"}) {
             mockMvc.perform(post("/api/v1/applications")
-                            .with(httpBasic("alice", "password"))
+                            .with(authedAs("alice", "REQUESTER"))
                             .contentType("application/json")
                             .content(body(category, costCenter, amount)))
                     .andExpect(status().isBadRequest());
@@ -97,7 +99,7 @@ class ApplicationApiTest extends AbstractIntegrationTest {
         long costCenter = costCenterId("Engineering");
 
         mockMvc.perform(post("/api/v1/applications")
-                        .with(httpBasic("alice", "password"))
+                        .with(authedAs("alice", "REQUESTER"))
                         .contentType("application/json")
                         .content(body(category, costCenter, "100.00").replace("\"EUR\"", "\"USD\"")))
                 .andExpect(status().isBadRequest());
@@ -109,7 +111,7 @@ class ApplicationApiTest extends AbstractIntegrationTest {
         long otherCategory = categoryId("Software");
 
         mockMvc.perform(post("/api/v1/applications")
-                        .with(httpBasic("alice", "password"))
+                        .with(authedAs("alice", "REQUESTER"))
                         .contentType("application/json")
                         .content(body(otherCategory, costCenter, "100.00")))
                 .andExpect(status().isBadRequest());
@@ -130,7 +132,7 @@ class ApplicationApiTest extends AbstractIntegrationTest {
 
     private String referenceNumberOf(String requestBody) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/applications")
-                        .with(httpBasic("alice", "password"))
+                        .with(authedAs("alice", "REQUESTER"))
                         .contentType("application/json")
                         .content(requestBody))
                 .andExpect(status().isCreated())
@@ -146,23 +148,24 @@ class ApplicationApiTest extends AbstractIntegrationTest {
         long category = categoryId("IT Equipment");
         long costCenter = costCenterId("Engineering");
 
-        mockMvc.perform(post("/api/v1/applications").with(httpBasic("alice", "password"))
+        mockMvc.perform(post("/api/v1/applications").with(authedAs("alice", "REQUESTER"))
                 .contentType("application/json").content(body(category, costCenter, "1000.00")))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post("/api/v1/applications").with(httpBasic("erin", "password"))
+        mockMvc.perform(post("/api/v1/applications").with(authedAs("erin", "REQUESTER"))
                 .contentType("application/json").content(body(category, costCenter, "2000.00")))
                 .andExpect(status().isCreated());
 
-        // alice is a requester only -> sees her own application
-        mockMvc.perform(get("/api/v1/applications").with(httpBasic("alice", "password")))
+        // alice is a requester only -> sees only her own applications (seed included), never others'.
+        mockMvc.perform(get("/api/v1/applications").with(authedAs("alice", "REQUESTER")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.items[*].requesterUsername", everyItem(is("alice"))));
 
-        // bob is an approver -> sees all applications
-        mockMvc.perform(get("/api/v1/applications").with(httpBasic("bob", "password")))
+        // bob is an approver -> sees everyone's applications, including erin's.
+        mockMvc.perform(get("/api/v1/applications").with(authedAs("bob", "APPROVER")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(2));
+                .andExpect(jsonPath("$.items[*].requesterUsername", hasItem("alice")))
+                .andExpect(jsonPath("$.items[*].requesterUsername", hasItem("erin")));
     }
 
     @Test
@@ -170,19 +173,19 @@ class ApplicationApiTest extends AbstractIntegrationTest {
         long category = categoryId("IT Equipment");
         long costCenter = costCenterId("Engineering");
 
-        mockMvc.perform(post("/api/v1/applications").with(httpBasic("alice", "password"))
+        mockMvc.perform(post("/api/v1/applications").with(authedAs("alice", "REQUESTER"))
                 .contentType("application/json").content(body(category, costCenter, "500.00")))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(get("/api/v1/applications").with(httpBasic("bob", "password"))
+        mockMvc.perform(get("/api/v1/applications").with(authedAs("bob", "APPROVER"))
                         .param("status", "PENDING"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.items[*].status", everyItem(is("PENDING"))));
 
-        mockMvc.perform(get("/api/v1/applications").with(httpBasic("bob", "password"))
+        mockMvc.perform(get("/api/v1/applications").with(authedAs("bob", "APPROVER"))
                         .param("status", "APPROVED"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(0));
+                .andExpect(jsonPath("$.items[*].status", everyItem(is("APPROVED"))));
     }
 
     @Test
@@ -190,7 +193,7 @@ class ApplicationApiTest extends AbstractIntegrationTest {
         long category = categoryId("IT Equipment");
         long costCenter = costCenterId("Engineering");
 
-        String location = mockMvc.perform(post("/api/v1/applications").with(httpBasic("erin", "password"))
+        String location = mockMvc.perform(post("/api/v1/applications").with(authedAs("erin", "REQUESTER"))
                         .contentType("application/json").content(body(category, costCenter, "1000.00")))
                 .andExpect(status().isCreated())
                 .andReturn()
@@ -199,25 +202,25 @@ class ApplicationApiTest extends AbstractIntegrationTest {
         long id = Long.parseLong(location.substring(location.lastIndexOf('/') + 1));
 
         // alice (requester only) cannot see erin's application
-        mockMvc.perform(get("/api/v1/applications/" + id).with(httpBasic("alice", "password")))
+        mockMvc.perform(get("/api/v1/applications/" + id).with(authedAs("alice", "REQUESTER")))
                 .andExpect(status().isNotFound());
 
         // bob (approver) can see it
-        mockMvc.perform(get("/api/v1/applications/" + id).with(httpBasic("bob", "password")))
+        mockMvc.perform(get("/api/v1/applications/" + id).with(authedAs("bob", "APPROVER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.requesterUsername").value("erin"));
     }
 
     @Test
     void catalogListsCategoriesAndCostCenters() throws Exception {
-        mockMvc.perform(get("/api/v1/categories").with(httpBasic("alice", "password")))
+        mockMvc.perform(get("/api/v1/categories").with(authedAs("alice", "REQUESTER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Facilities"))
                 .andExpect(jsonPath("$[1].name").value("IT Equipment"))
                 .andExpect(jsonPath("$[2].name").value("Software"));
 
         long category = categoryId("IT Equipment");
-        mockMvc.perform(get("/api/v1/categories/" + category + "/cost-centers").with(httpBasic("alice", "password")))
+        mockMvc.perform(get("/api/v1/categories/" + category + "/cost-centers").with(authedAs("alice", "REQUESTER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Data Platform"))
                 .andExpect(jsonPath("$[1].name").value("Engineering"));

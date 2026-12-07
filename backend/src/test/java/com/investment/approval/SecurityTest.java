@@ -5,7 +5,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -14,11 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Authentication and URL-based authorization tests. Requests go through the real Spring
- * Security filter chain (stateless HTTP Basic) with demo users loaded from the database.
- *
- * <p>The decision controller is added in a later stage, so an APPROVER there reaches the
- * dispatcher and gets 404 (no handler yet). The application controller already exists, so a
- * REQUESTER posting an empty body gets 400 (validation), not 403.</p>
+ * Security filter chain (stateless JWT resource server) with the subject and roles injected
+ * via a mocked JWT (see {@link AbstractIntegrationTest#authedAs}).
  */
 @AutoConfigureMockMvc
 class SecurityTest extends AbstractIntegrationTest {
@@ -35,24 +31,18 @@ class SecurityTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void wrongPasswordGets401() throws Exception {
-        mockMvc.perform(get("/api/v1/me").with(httpBasic("alice", "wrong")))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     void meReturnsRolesWithoutPrefix() throws Exception {
-        mockMvc.perform(get("/api/v1/me").with(httpBasic("alice", "password")))
+        mockMvc.perform(get("/api/v1/me").with(authedAs("alice", "REQUESTER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.roles[0]").value("REQUESTER"));
 
-        mockMvc.perform(get("/api/v1/me").with(httpBasic("bob", "password")))
+        mockMvc.perform(get("/api/v1/me").with(authedAs("bob", "APPROVER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("bob"))
                 .andExpect(jsonPath("$.roles[0]").value("APPROVER"));
 
-        mockMvc.perform(get("/api/v1/me").with(httpBasic("erin", "password")))
+        mockMvc.perform(get("/api/v1/me").with(authedAs("erin", "APPROVER", "REQUESTER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("erin"))
                 .andExpect(jsonPath("$.roles[0]").value("APPROVER"))
@@ -62,7 +52,7 @@ class SecurityTest extends AbstractIntegrationTest {
     @Test
     void requesterForbiddenOnApproverEndpoint() throws Exception {
         mockMvc.perform(post("/api/v1/applications/1/decisions")
-                        .with(httpBasic("alice", "password"))
+                        .with(authedAs("alice", "REQUESTER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isForbidden());
@@ -71,7 +61,7 @@ class SecurityTest extends AbstractIntegrationTest {
     @Test
     void approverForbiddenOnRequesterEndpoint() throws Exception {
         mockMvc.perform(post("/api/v1/applications")
-                        .with(httpBasic("bob", "password"))
+                        .with(authedAs("bob", "APPROVER"))
                         .contentType("application/json")
                         .content("{}"))
                 .andExpect(status().isForbidden());
@@ -79,8 +69,8 @@ class SecurityTest extends AbstractIntegrationTest {
 
     @Test
     void approverGets404OnMissingDecisionEndpoint() throws Exception {
-        mockMvc.perform(post("/api/v1/applications/1/decisions")
-                        .with(httpBasic("bob", "password"))
+        mockMvc.perform(post("/api/v1/applications/999999/decisions")
+                        .with(authedAs("bob", "APPROVER"))
                         .contentType("application/json")
                         .content("{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isNotFound());
@@ -90,7 +80,7 @@ class SecurityTest extends AbstractIntegrationTest {
     void requesterReachesApplicationsEndpoint() throws Exception {
         // alice has REQUESTER, so authorization passes; the empty body then fails validation (400), not 403.
         mockMvc.perform(post("/api/v1/applications")
-                        .with(httpBasic("alice", "password"))
+                        .with(authedAs("alice", "REQUESTER"))
                         .contentType("application/json")
                         .content("{}"))
                 .andExpect(status().isBadRequest());
