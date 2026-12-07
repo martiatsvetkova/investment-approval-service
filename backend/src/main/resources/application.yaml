@@ -12,6 +12,11 @@ spring:
   flyway:
     enabled: true
 
+app:
+  security:
+    jwt:
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT2H}
+
 server:
   port: 8080
 
