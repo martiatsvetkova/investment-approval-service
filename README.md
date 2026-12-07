@@ -80,7 +80,7 @@ The test suite covers the approval rules (including edge cases), validation, acc
 - **In-process event via a domain port** (`FinalizationEventPublisher` → `InProcessFinalizationEventPublisher` over Spring's `ApplicationEventPublisher`) instead of a message broker — this is the task's "abstraction with an in-process implementation". The listener handles the event with `AFTER_COMMIT`, so a rollback never notifies.
 - **EUR only** — single-currency assumption, so the threshold is computed on the nominal amount with no FX conversion.
 - **Human-readable reference number** (`IA-2026-0001`) — generated from a PostgreSQL sequence and stored separately from the numeric `id`; the sequence is global (never reset per year), so numbers stay unique and gaps are harmless.
-- **`PESSIMISTIC_WRITE`** for decision concurrency — simple and correct for a single-instance service.
+- **`PESSIMISTIC_WRITE`** for decision concurrency — a database row lock (`SELECT ... FOR UPDATE`) that serializes decisions, correct even with multiple instances; only the in-process event delivery assumes a single instance.
 
 ## Assumptions
 

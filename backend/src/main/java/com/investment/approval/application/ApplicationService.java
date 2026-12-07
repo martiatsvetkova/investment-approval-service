@@ -3,6 +3,7 @@ package com.investment.approval.application;
 import com.investment.approval.approval.ApprovalDecision;
 import com.investment.approval.approval.ApprovalDecisionRepository;
 import com.investment.approval.approval.Decision;
+import com.investment.approval.catalog.CategoryRepository;
 import com.investment.approval.catalog.CostCenter;
 import com.investment.approval.catalog.CostCenterRepository;
 import com.investment.approval.common.InvalidRequestException;
@@ -38,21 +39,28 @@ public class ApplicationService {
     private final InvestmentApplicationRepository applications;
     private final ApprovalDecisionRepository decisions;
     private final CostCenterRepository costCenters;
+    private final CategoryRepository categories;
     private final UserRepository users;
 
     public ApplicationService(InvestmentApplicationRepository applications,
                               ApprovalDecisionRepository decisions,
                               CostCenterRepository costCenters,
+                              CategoryRepository categories,
                               UserRepository users) {
         this.applications = applications;
         this.decisions = decisions;
         this.costCenters = costCenters;
+        this.categories = categories;
         this.users = users;
     }
 
     @Transactional
     public InvestmentApplicationResponse create(CreateApplicationRequest request, String username) {
         User requester = currentUser(username);
+
+        if (!categories.existsById(request.categoryId())) {
+            throw new InvalidRequestException("Category not found");
+        }
 
         CostCenter costCenter = costCenters.findById(request.costCenterId())
                 .orElseThrow(() -> new InvalidRequestException("Cost center not found"));
